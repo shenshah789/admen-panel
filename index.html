@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Premium Top-Up Admin Panel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top left, #1e1b4b, #0f172a 45%, #020617);
+            color: #f8fafc;
+            min-height: 100vh;
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .input-style {
+            width: 100%;
+            padding: 0.65rem 0.9rem;
+            border-radius: 0.75rem;
+            background: rgba(2, 6, 23, 0.75);
+            border: 1px solid rgba(71, 85, 105, 0.6);
+            color: #f8fafc;
+            font-size: 0.875rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .input-style:focus {
+            border-color: #22d3ee;
+            box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.15);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+
+    <!-- ========== PASSWORD LOCK SCREEN ========== -->
+    <div id="lockScreen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#020617]/95 backdrop-blur-xl">
+        <div class="glass rounded-3xl p-8 w-full max-w-sm shadow-2xl border border-cyan-500/20 text-center space-y-5">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-cyan-500/20 to-indigo-500/20 border border-cyan-400/30 flex items-center justify-center text-3xl">
+                🔐
+            </div>
+            <div>
+                <h1 class="text-xl font-bold text-white">Admin Access Only</h1>
+                <p class="text-slate-400 text-xs mt-1">Panel kholne ke liye password dalein</p>
+            </div>
+            <form id="loginForm" class="space-y-4">
+                <input type="password" id="passwordInput" required placeholder="Enter Password"
+                    class="input-style text-center tracking-widest">
+                <p id="loginError" class="text-xs text-rose-400 hidden">Galat password! Dobara try karein.</p>
+                <button type="submit"
+                    class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 font-semibold text-sm text-white shadow-lg transition active:scale-[0.98]">
+                    Unlock Panel
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========== MAIN DASHBOARD ========== -->
+    <div id="dashboard" class="max-w-7xl mx-auto space-y-6 hidden">
+
+        <!-- Header -->
+        <header class="glass rounded-2xl p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xl">
+            <div>
+                <h1 class="text-2xl font-extrabold bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 bg-clip-text text-transparent">
+                    ⚡ Top-Up Admin Panel
+                </h1>
+                <p class="text-slate-400 text-xs mt-1">Live player records, revenue tracking & Supabase sync</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <span id="connBadge" class="px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Checking...
+                </span>
+                <button onclick="exportCSV()"
+                    class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition">
+                    ⬇ Export CSV
+                </button>
+                <button onclick="logout()"
+                    class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-medium border border-rose-500/30 transition">
+                    Lock / Logout
+                </button>
+            </div>
+        </header>
+
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="glass rounded-2xl p-5 shadow-lg">
+                <p class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Total Orders</p>
+                <h2 id="totalCount" class="text-3xl font-bold text-white mt-2">0</h2>
+            </div>
+            <div class="glass rounded-2xl p-5 shadow-lg">
+                <p class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Total Revenue</p>
+                <h2 id="totalRevenue" class="text-3xl font-bold text-emerald-400 mt-2">₹0</h2>
+            </div>
+            <div class="glass rounded-2xl p-5 shadow-lg">
+                <p class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Total Diamonds / Qty</p>
+                <h2 id="totalAmount" class="text-3xl font-bold text-cyan-400 mt-2">0</h2>
+            </div>
+            <div class="glass rounded-2xl p-5 shadow-lg">
+                <p class="text-slate-400 text-xs uppercase tracking-wider font-semibold">Pending Orders</p>
+                <h2 id="pendingCount" class="text-3xl font-bold text-amber-400 mt-2">0</h2>
+            </div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+
+            <!-- New Top-Up Form -->
+            <div class="glass rounded-2xl p-6 shadow-xl xl:col-span-4 h-fit">
+                <h2 class="text-base font-bold text-white mb-4 flex items-center gap-2">
+                    <span>➕</span> New Top-Up Entry
+                </h2>
+                <form id="topupForm" class="space-y-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Player Name / ID Name</label>
+                            <input type="text" id="playerName" required placeholder="e.g. Shahanshah" class="input-style">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Player UID</label>
+                            <input type="text" id="playerUid" required placeholder="e.g. 1234567890" class="input-style font-mono">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Top-Up Item</label>
+                            <select id="itemType" class="input-style">
+                                <option value="Diamonds">💎 Diamonds</option>
+                                <option value="Weekly Membership">📅 Weekly</option>
+                                <option value="Monthly Membership">👑 Monthly</option>
+                                <option value="Bundle / Skin">🎁 Bundle/Skin</option>
+                                <option value="Level Up Pass">⭐ Level Up Pass</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Amount / Qty</label>
+                            <input type="number" id="amount" required min="1" placeholder="e.g. 520" class="input-style">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Price (₹ INR)</label>
+                            <input type="number" id="price" required min="0" placeholder="e.g. 400" class="input-style">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Payment Mode</label>
+                            <select id="paymentMethod" class="input-style">
+                                <option value="UPI">UPI</option>
+                                <option value="Cash">Cash</option>
+                                <option value="FamApp">FamApp</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Status</label>
+                            <select id="status" class="input-style">
+                                <option value="Completed">Completed</option>
+                                <option value="Pending">Pending</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Note (Optional)</label>
+                            <input type="text" id="notes" placeholder="UTR / remark" class="input-style">
+                        </div>
+                    </div>
+
+                    <button type="submit" id="submitBtn"
+                        class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-semibold text-sm shadow-lg transition active:scale-[0.98] mt-1">
+                        Save Top-Up Record
+                    </button>
+                    <p id="formMessage" class="text-xs text-center hidden pt-1"></p>
+                </form>
+            </div>
+
+            <!-- Live Records Table -->
+            <div class="glass rounded-2xl p-6 shadow-xl xl:col-span-8 flex flex-col">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
+                    <h2 class="text-base font-bold text-white">📋 Live Top-Up Records</h2>
+                    <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                        <input type="text" id="searchInput" placeholder="Search Name / UID..."
+                            class="flex-1 sm:w-44 px-3 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700 text-white text-xs focus:outline-none focus:border-cyan-500">
+                        <select id="statusFilter"
+                            class="px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700 text-white text-xs focus:outline-none focus:border-cyan-500">
+                            <option value="ALL">All Status</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Pending">Pending</option>
+                        </select>
+                        <button onclick="loadRecords()"
+                            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition">
+                            ↻ Refresh
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto flex-1">
+                    <table class="w-full text-left border-collapse min-w-[680px]">
+                        <thead>
+                            <tr class="border-b border-slate-700/70 text-slate-400 text-[11px] uppercase tracking-wider">
+                                <th class="py-3 px-2">Player</th>
+                                <th class="py-3 px-2">UID</th>
+                                <th class="py-3 px-2">Item & Qty</th>
+                                <th class="py-3 px-2">Price / Mode</th>
+                                <th class="py-3 px-2">Status</th>
+                                <th class="py-3 px-2">Date</th>
+                                <th class="py-3 px-2 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recordsTable" class="divide-y divide-slate-800/70 text-sm">
+                            <tr>
+                                <td colspan="7" class="py-10 text-center text-slate-500">Loading records...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. APNI SETTINGS YAHAN SET KAREIN
+        // ============================================================
+        const ADMIN_PASSWORD    = 'Shenshah98966';          // Password set hai
+        const SUPABASE_URL      = 'YOUR_SUPABASE_URL';      // Supabase Project URL yahan dalein
+        const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY'; // Supabase Anon Key yahan dalein
+        const TABLE_NAME        = 'topups';                 // Supabase Table Name
+
+        // ============================================================
+        // 2. PASSWORD LOCK LOGIC
+        // ============================================================
+        const lockScreen = document.getElementById('lockScreen');
+        const dashboard  = document.getElementById('dashboard');
+
+        function unlock() {
+            lockScreen.classList.add('hidden');
+            dashboard.classList.remove('hidden');
+            loadRecords();
+        }
+
+        if (sessionStorage.getItem('admin_unlocked') === 'true') {
+            unlock();
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const entered = document.getElementById('passwordInput').value;
+            const err = document.getElementById('loginError');
+            if (entered === ADMIN_PASSWORD) {
+                sessionStorage.setItem('admin_unlocked', 'true');
+                err.classList.add('hidden');
+                unlock();
+            } else {
+                err.classList.remove('hidden');
+            }
+        });
+
+        function logout() {
+            sessionStorage.removeItem('admin_unlocked');
+            document.getElementById('passwordInput').value = '';
+            dashboard.classList.add('hidden');
+            lockScreen.classList.remove('hidden');
+        }
+
+        // ============================================================
+        // 3. SUPABASE SETUP
+        // ============================================================
+        const isConfigured = SUPABASE_URL !== 'YOUR_SUPABASE_URL' && SUPABASE_ANON_KEY !== 'YOUR_SUPABASE_ANON_KEY';
+        const supabaseClient = isConfigured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+        let allRecords = [];
+
+        function setBadge(text, colorClass) {
+            const badge = document.getElementById('connBadge');
+            badge.className = `px-3 py-1.5 rounded-full text-xs font-medium border flex items-center gap-2 ${colorClass}`;
+            badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-current animate-pulse"></span> ${text}`;
+        }
+
+        // ============================================================
+        // 4. LOAD & RENDER RECORDS
+        // ============================================================
+        async function loadRecords() {
+            const tableBody = document.getElementById('recordsTable');
+
+            if (!supabaseClient) {
+                setBadge('Setup Needed', 'bg-amber-500/15 text-amber-400 border-amber-500/30');
+                tableBody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-amber-400 text-xs">⚠️ Code mein <b>SUPABASE_URL</b> aur <b>SUPABASE_ANON_KEY</b> dalna baaki hai.</td></tr>`;
+                return;
+            }
+
+            const { data, error } = await supabaseClient
+                .from(TABLE_NAME)
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                setBadge('DB Error', 'bg-rose-500/15 text-rose-400 border-rose-500/30');
+                tableBody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-rose-400 text-xs">Error: ${error.message}</td></tr>`;
+                return;
+            }
+
+            setBadge('Live Connected', 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25');
+            allRecords = data || [];
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const q = document.getElementById('searchInput').value.toLowerCase();
+            const st = document.getElementById('statusFilter').value;
+
+            const filtered = allRecords.filter(r => {
+                const matchText = (r.player_name || '').toLowerCase().includes(q) ||
+                                  (r.player_uid || '').toLowerCase().includes(q);
+                const matchStatus = st === 'ALL' || (r.status || 'Completed') === st;
+                return matchText && matchStatus;
+            });
+
+            renderStats(allRecords);
+            renderTable(filtered);
+        }
+
+        function renderStats(records) {
+            document.getElementById('totalCount').textContent = records.length;
+            const rev = records.reduce((s, r) => s + (Number(r.price) || 0), 0);
+            const qty = records.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+            const pending = records.filter(r => r.status === 'Pending').length;
+
+            document.getElementById('totalRevenue').textContent = '₹' + rev.toLocaleString('en-IN');
+            document.getElementById('totalAmount').textContent = qty.toLocaleString('en-IN');
+            document.getElementById('pendingCount').textContent = pending;
+        }
+
+        function renderTable(records) {
+            const tableBody = document.getElementById('recordsTable');
+            if (records.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-500 text-xs">Koi record nahi mila.</td></tr>`;
+                return;
+            }
+
+            tableBody.innerHTML = records.map(r => {
+                const status = r.status || 'Completed';
+                const statusStyle = status === 'Completed'
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+                const dateStr = r.created_at ? new Date(r.created_at).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '-';
+
+                return `
+                <tr class="hover:bg-slate-800/40 transition">
+                    <td class="py-3 px-2">
+                        <div class="font-semibold text-white">${r.player_name || 'N/A'}</div>
+                        ${r.notes ? `<div class="text-[11px] text-slate-400">${r.notes}</div>` : ''}
+                    </td>
+                    <td class="py-3 px-2 text-cyan-400 font-mono text-xs">${r.player_uid || 'N/A'}</td>
+                    <td class="py-3 px-2">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            ${r.item_type || 'Top-Up'}
+                        </span>
+                        <div class="text-xs font-bold text-white mt-1">${r.amount || 0}</div>
+                    </td>
+                    <td class="py-3 px-2">
+                        <div class="font-bold text-emerald-400">₹${r.price || 0}</div>
+                        <div class="text-[11px] text-slate-400">${r.payment_method || 'UPI'}</div>
+                    </td>
+                    <td class="py-3 px-2">
+                        <button onclick="toggleStatus('${r.id}', '${status}')"
+                            class="px-2.5 py-1 rounded-full text-[11px] font-medium border ${statusStyle} transition hover:opacity-80">
+                            ${status}
+                        </button>
+                    </td>
+                    <td class="py-3 px-2 text-xs text-slate-400 whitespace-nowrap">${dateStr}</td>
+                    <td class="py-3 px-2 text-right">
+                        <button onclick="deleteRecord('${r.id}')" class="text-rose-400 hover:text-rose-300 text-xs font-medium">
+                            Delete
+                        </button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        // ============================================================
+        // 5. SAVE, UPDATE STATUS, DELETE & EXPORT
+        // ============================================================
+        document.getElementById('topupForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msg = document.getElementById('formMessage');
+            const btn = document.getElementById('submitBtn');
+
+            if (!supabaseClient) {
+                msg.textContent = 'Pehle code mein Supabase URL aur Key dalein!';
+                msg.className = 'text-xs text-center text-amber-400 pt-1';
+                msg.classList.remove('hidden');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+
+            const payload = {
+                player_name: document.getElementById('playerName').value.trim(),
+                player_uid: document.getElementById('playerUid').value.trim(),
+                item_type: document.getElementById('itemType').value,
+                amount: Number(document.getElementById('amount').value),
+                price: Number(document.getElementById('price').value),
+                payment_method: document.getElementById('paymentMethod').value,
+                status: document.getElementById('status').value,
+                notes: document.getElementById('notes').value.trim()
+            };
+
+            const { error } = await supabaseClient.from(TABLE_NAME).insert([payload]);
+
+            btn.disabled = false;
+            btn.textContent = 'Save Top-Up Record';
+
+            if (error) {
+                msg.textContent = 'Error: ' + error.message;
+                msg.className = 'text-xs text-center text-rose-400 pt-1';
+            } else {
+                msg.textContent = '✅ Record save ho gaya!';
+                msg.className = 'text-xs text-center text-emerald-400 pt-1';
+                e.target.reset();
+                loadRecords();
+            }
+            msg.classList.remove('hidden');
+        });
+
+        async function toggleStatus(id, currentStatus) {
+            if (!supabaseClient) return;
+            const nextStatus = currentStatus === 'Completed' ? 'Pending' : 'Completed';
+            await supabaseClient.from(TABLE_NAME).update({ status: nextStatus }).eq('id', id);
+            loadRecords();
+        }
+
+        async function deleteRecord(id) {
+            if (!supabaseClient) return;
+            if (!confirm('Kya aap yeh record delete karna chahte hain?')) return;
+            await supabaseClient.from(TABLE_NAME).delete().eq('id', id);
+            loadRecords();
+        }
+
+        function exportCSV() {
+            if (allRecords.length === 0) return alert('Export karne ke liye koi record nahi hai.');
+            const headers = ['Player Name', 'UID', 'Item', 'Amount', 'Price (INR)', 'Payment Mode', 'Status', 'Notes', 'Date'];
+            const rows = allRecords.map(r => [
+                r.player_name || '', r.player_uid || '', r.item_type || '',
+                r.amount || 0, r.price || 0, r.payment_method || '',
+                r.status || 'Completed', (r.notes || '').replace(/,/g, ' '), r.created_at || ''
+            ]);
+            const csv = [headers.join(','), ...rows.map(row => row.join(','))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'topup-records.csv';
+            a.click();
+        }
+
+        document.getElementById('searchInput').addEventListener('input', applyFilters);
+        document.getElementById('statusFilter').addEventListener('change', applyFilters);
+    </script>
+</body>
+</html>
